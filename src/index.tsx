@@ -19,15 +19,22 @@ import sip from './routes/sip';
 import alerts from './routes/alerts';
 import portfolio from './routes/portfolio';
 import instruments from './routes/instruments';
+import admin from './routes/admin';
+import creator from './routes/creator';
+import creatorUI from './routes/ui/creator-ui';
+import adminUI from './routes/ui/admin-ui';
+import marketplace from './routes/marketplace';
+import marketplaceUI from './routes/ui/marketplace-ui';
+import portfolioUI from './routes/ui/portfolio-ui';
 
 const app = new Hono<{ Bindings: Bindings; Variables: Variables }>();
 
 // Middleware
 app.use('*', logger());
 app.use('/api/*', cors({
-  origin: '*',
-  allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-  allowHeaders: ['Content-Type', 'X-Session-ID', 'X-Active-Broker-ID', 'Authorization']
+    origin: '*',
+    allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+    allowHeaders: ['Content-Type', 'X-Session-ID', 'X-Active-Broker-ID', 'Authorization']
 }));
 
 // API Routes
@@ -41,44 +48,53 @@ app.route('/api/sip', sip);
 app.route('/api/alerts', alerts);
 app.route('/api/portfolio', portfolio);
 app.route('/api/instruments', instruments);
+app.route('/api/admin', admin);
+app.route('/api/marketplace', marketplace);
+app.route('/api/creator', creator);
+
+// UI Routes
+app.route('/creator', creatorUI);
+app.route('/admin', adminUI);
+app.route('/dashboard', portfolioUI); // Mounts /dashboard/portfolio
+app.route('/', marketplaceUI);
 
 // Health check
 app.get('/api/health', (c) => {
-  return c.json({
-    status: 'ok',
-    service: 'OpenCase',
-    timestamp: new Date().toISOString()
-  });
+    return c.json({
+        status: 'ok',
+        service: 'OpenCase',
+        timestamp: new Date().toISOString()
+    });
 });
 
 // Manual trigger for token cleanup (for testing)
 // POST /api/admin/cleanup-tokens
 app.post('/api/admin/cleanup-tokens', async (c) => {
-  // Check for admin session
-  const sessionId = c.req.header('X-Session-ID');
-  if (sessionId) {
-    const session = await c.env.KV.get(`user:${sessionId}`, 'json') as { is_admin?: boolean } | null;
-    if (!session?.is_admin) {
-      return c.json({ success: false, error: 'Admin access required' }, 403);
+    // Check for admin session
+    const sessionId = c.req.header('X-Session-ID');
+    if (sessionId) {
+        const session = await c.env.KV.get(`user:${sessionId}`, 'json') as { is_admin?: boolean } | null;
+        if (!session?.is_admin) {
+            return c.json({ success: false, error: 'Admin access required' }, 403);
+        }
+    } else {
+        return c.json({ success: false, error: 'Authentication required' }, 401);
     }
-  } else {
-    return c.json({ success: false, error: 'Authentication required' }, 401);
-  }
 
-  try {
-    // Get all connected broker accounts
-    const connectedAccounts = await c.env.DB.prepare(`
+    try {
+        // Get all connected broker accounts
+        const connectedAccounts = await c.env.DB.prepare(`
       SELECT id, broker_type, account_name, broker_user_id
       FROM broker_accounts
       WHERE is_connected = 1 AND is_active = 1
     `).all<{ id: number; broker_type: string; account_name: string; broker_user_id: string | null }>();
 
-    let disconnected = 0;
-    const results: Array<{ id: number; account_name: string; status: string }> = [];
+        let disconnected = 0;
+        const results: Array<{ id: number; account_name: string; status: string }> = [];
 
-    for (const account of connectedAccounts.results) {
-      try {
-        await c.env.DB.prepare(`
+        for (const account of connectedAccounts.results) {
+            try {
+                await c.env.DB.prepare(`
           UPDATE broker_accounts SET
             access_token = NULL,
             refresh_token = NULL,
@@ -89,41 +105,41 @@ app.post('/api/admin/cleanup-tokens', async (c) => {
           WHERE id = ?
         `).bind(account.id).run();
 
-        disconnected++;
-        results.push({ id: account.id, account_name: account.account_name, status: 'disconnected' });
-      } catch (err) {
-        results.push({ id: account.id, account_name: account.account_name, status: 'error' });
-      }
-    }
+                disconnected++;
+                results.push({ id: account.id, account_name: account.account_name, status: 'disconnected' });
+            } catch (err) {
+                results.push({ id: account.id, account_name: account.account_name, status: 'error' });
+            }
+        }
 
-    return c.json({
-      success: true,
-      message: `Disconnected ${disconnected} broker accounts`,
-      disconnected,
-      total: connectedAccounts.results.length,
-      results,
-      timestamp: new Date().toISOString()
-    });
-  } catch (error) {
-    return c.json({ success: false, error: (error as Error).message }, 500);
-  }
+        return c.json({
+            success: true,
+            message: `Disconnected ${disconnected} broker accounts`,
+            disconnected,
+            total: connectedAccounts.results.length,
+            results,
+            timestamp: new Date().toISOString()
+        });
+    } catch (error) {
+        return c.json({ success: false, error: (error as Error).message }, 500);
+    }
 });
 
 // Landing Page - New User Flow with Signup/Login
 app.get('/', async (c) => {
-  // Check if app needs initial setup (no users exist)
-  let needsSetup = true;
-  try {
-    const userCount = await c.env.DB.prepare(
-      'SELECT COUNT(*) as count FROM users'
-    ).first<{ count: number }>();
-    needsSetup = (userCount?.count || 0) === 0;
-  } catch (e) {
-    // Table might not exist yet
-    needsSetup = true;
-  }
-  
-  return c.html(`
+    // Check if app needs initial setup (no users exist)
+    let needsSetup = true;
+    try {
+        const userCount = await c.env.DB.prepare(
+            'SELECT COUNT(*) as count FROM users'
+        ).first<{ count: number }>();
+        needsSetup = (userCount?.count || 0) === 0;
+    } catch (e) {
+        // Table might not exist yet
+        needsSetup = true;
+    }
+
+    return c.html(`
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -560,7 +576,7 @@ app.get('/', async (c) => {
 
 // Onboarding Page - Add first broker account after signup
 app.get('/onboarding', async (c) => {
-  return c.html(`
+    return c.html(`
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -814,7 +830,7 @@ app.get('/onboarding', async (c) => {
 
 // Accounts Management Page
 app.get('/accounts', async (c) => {
-  return c.html(`
+    return c.html(`
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -1403,7 +1419,7 @@ app.get('/accounts', async (c) => {
 
 // Dashboard Page
 app.get('/dashboard', async (c) => {
-  return c.html(`
+    return c.html(`
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -1436,7 +1452,7 @@ app.get('/dashboard', async (c) => {
 
 // Master Contracts Page
 app.get('/contracts', async (c) => {
-  return c.html(`
+    return c.html(`
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -1891,6 +1907,6 @@ app.get('/contracts', async (c) => {
 import { handleScheduled } from './scheduled';
 
 export default {
-  fetch: app.fetch,
-  scheduled: handleScheduled,
+    fetch: app.fetch,
+    scheduled: handleScheduled,
 };

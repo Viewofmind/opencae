@@ -63,6 +63,7 @@ export interface Account {
   access_token_expiry: string | null;
   is_primary: number;
   is_active: number;
+  role: 'user' | 'creator' | 'admin';
   last_login_at: string | null;
   created_at: string;
   updated_at: string;
@@ -257,7 +258,7 @@ export interface MasterInstrument {
   symbol: string;                    // Common symbol (RELIANCE, TCS)
   name: string | null;
   exchange: string;                  // NSE, BSE, NFO
-  
+
   // Instrument details
   instrument_type: string | null;    // EQ, FUT, CE, PE
   segment: string | null;
@@ -267,28 +268,28 @@ export interface MasterInstrument {
   expiry: string | null;
   strike: number | null;
   last_price: number | null;
-  
+
   // Zerodha-specific
   zerodha_token: number | null;      // instrument_token
   zerodha_exchange_token: number | null;
   zerodha_trading_symbol: string | null;
-  
+
   // AngelOne-specific
   angelone_token: string | null;
   angelone_trading_symbol: string | null;
-  
+
   // Metadata
   sector: string | null;
   industry: string | null;
   market_cap: 'large' | 'mid' | 'small' | null;
   isin: string | null;
   source: string | null;             // 'zerodha', 'angelone', 'manual'
-  
+
   // Legacy field for backward compatibility
   instrument_token?: number;         // @deprecated use zerodha_token
   trading_symbol?: string;           // @deprecated use symbol
   exchange_token?: number | null;    // @deprecated use zerodha_exchange_token
-  
+
   created_at: string;
   updated_at: string;
 }
@@ -509,6 +510,7 @@ export interface SessionData {
   email: string | null;
   name: string | null;
   is_admin?: boolean;
+  role?: 'user' | 'creator' | 'admin';
   expires_at: number;
 }
 

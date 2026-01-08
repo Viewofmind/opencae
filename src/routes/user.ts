@@ -26,6 +26,7 @@ interface UserSession {
   email: string;
   name: string;
   is_admin: boolean;
+  role: 'user' | 'creator' | 'admin';
   expires_at: number;
 }
 
@@ -142,9 +143,9 @@ user.post('/signup', async (c) => {
     const passwordHash = await hashPassword(password);
 
     const result = await c.env.DB.prepare(`
-      INSERT INTO users (email, password_hash, name, is_admin, last_login_at)
-      VALUES (?, ?, ?, ?, datetime('now'))
-    `).bind(email.toLowerCase(), passwordHash, name, isFirstUser ? 1 : 0).run();
+      INSERT INTO users (email, password_hash, name, is_admin, role, last_login_at)
+      VALUES (?, ?, ?, ?, ?, datetime('now'))
+    `).bind(email.toLowerCase(), passwordHash, name, isFirstUser ? 1 : 0, isFirstUser ? 'admin' : 'user').run();
 
     const userId = result.meta.last_row_id;
 
@@ -164,6 +165,7 @@ user.post('/signup', async (c) => {
       email: email.toLowerCase(),
       name: name,
       is_admin: isFirstUser,
+      role: isFirstUser ? 'admin' : 'user',
       expires_at: Date.now() + (7 * 24 * 60 * 60 * 1000) // 7 days
     };
 
@@ -234,6 +236,7 @@ user.post('/login', async (c) => {
       email: dbUser.email,
       name: dbUser.name,
       is_admin: dbUser.is_admin === 1,
+      role: (dbUser.is_admin === 1 ? 'admin' : (dbUser as any).role || 'user'),
       expires_at: Date.now() + (7 * 24 * 60 * 60 * 1000) // 7 days
     };
 
